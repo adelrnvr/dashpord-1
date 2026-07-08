@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Categories - VIZION Admin</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+    <link rel="stylesheet" href="css/admin.css">
+    <style>
+        .category-tree { list-style: none; padding: 0; }
+        .category-tree li { margin: 4px 0; }
+        .category-item { display: flex; align-items: center; gap: 12px; padding: 12px 16px; background: var(--bg-secondary); border-radius: var(--radius-md); border: 1px solid var(--border-light); transition: all var(--transition-fast); }
+        .category-item:hover { border-color: var(--border-color); background: var(--bg-hover); }
+        .category-item .cat-icon { width: 40px; height: 40px; border-radius: var(--radius-md); background: var(--accent-primary-light); color: var(--accent-primary); display: flex; align-items: center; justify-content: center; font-size: 1.1rem; }
+        .category-item .cat-info { flex: 1; }
+        .category-item .cat-name { font-weight: 600; font-size: 0.9375rem; }
+        .category-item .cat-meta { font-size: 0.8125rem; color: var(--text-tertiary); }
+        .subcategories { margin-left: 32px; margin-top: 4px; border-left: 2px solid var(--border-light); padding-left: 12px; }
+        .cat-color-dot { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--border-color); flex-shrink: 0; }
+    </style>
+</head>
+<body>
+    <div class="admin-layout">
+        <aside class="admin-sidebar" id="adminSidebar"></aside>
+        <div class="admin-main">
+            <header class="admin-topbar" id="adminTopbar"></header>
+            <div class="admin-content">
+                <div class="toolbar">
+                    <div class="toolbar-left">
+                        <div class="search-box">
+                            <i class="fas fa-search"></i>
+                            <input type="text" id="searchInput" placeholder="Search categories..." onkeyup="handleSearch()">
+                        </div>
+                    </div>
+                    <div class="toolbar-right">
+                        <button class="btn btn-primary" onclick="openCategoryModal()">
+                            <i class="fas fa-plus"></i> Add Category
+                        </button>
+                    </div>
+                </div>
+
+                <div class="admin-card">
+                    <div class="card-header">
+                        <h3 class="card-title">All Categories</h3>
+                        <span style="font-size: 0.8125rem; color: var(--text-tertiary);" id="categoryCount">0 categories</span>
+                    </div>
+                    <div class="card-body" id="categoriesList">
+                        <div class="loading-state">
+                            <div class="loading-spinner"></div>
+                            <p>Loading categories...</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Category Modal -->
+    <div class="admin-modal" id="categoryModal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3 id="modalTitle">Add Category</h3>
+                <button class="modal-close" onclick="closeCategoryModal()"><i class="fas fa-times"></i></button>
+            </div>
+            <form id="categoryForm" onsubmit="saveCategory(event)">
+                <input type="hidden" id="categoryId">
+                <div class="modal-body">
+                    <div class="form-group">
+                        <label class="form-label">Category Name <span class="required">*</span></label>
+                        <input type="text" class="form-input" id="cName" required oninput="updateCategorySlug()">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Slug</label>
+                        <input type="text" class="form-input" id="cSlug">
+                        <p class="form-hint">Auto-generated from name if left blank.</p>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Parent Category</label>
+                        <select class="form-select" id="cParent">
+                            <option value="">None (Top Level)</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Description</label>
+                        <textarea class="form-textarea" id="cDescription" rows="3"></textarea>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Icon</label>
+                        <input type="text" class="form-input" id="cIcon" placeholder="e.g. fa-tshirt, fa-shoe-prints">
+                        <p class="form-hint">Font Awesome icon class. <a href="https://fontawesome.com/icons" target="_blank">Browse icons</a></p>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Color</label>
+                        <input type="color" class="form-input" id="cColor" value="#c9a227" style="height: 44px; cursor: pointer;">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Display Order</label>
+                        <input type="number" class="form-input" id="cSortOrder" value="0" min="0">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-check">
+                            <input type="checkbox" id="cIsActive" checked>
+                            <span>Active</span>
+                        </label>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" onclick="closeCategoryModal()">Cancel</button>
+                    <button type="submit" class="btn btn-primary" id="saveCategoryBtn">Save Category</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script src="js/admin.js"></script>
+    <script>
+        (function() {
+            'use strict';
+
+            let allCategories = [];
+
+            document.addEventListener('DOMContentLoaded', async () => {
+                await AdminAuth.init();
+                if (!AdminState.isAuthenticated) return;
+                loadCategories();
+            });
+
+            async function loadCategories() {
+                AdminUI.showLoading('categoriesList');
+                const { data, error } = await AdminAPI.fetchCategories();
+
+                if (error) {
+                    AdminUI.showToast('Failed to load categories', 'error');
+                    return;
+                }
+
+                allCategories = data || [];
+                renderCategories(allCategories);
+                updateParentSelect(allCategories);
+                document.getElementById('categoryCount').textContent = `${allCategories.length} categories`;
+            }
+
+            function renderCategories(categories) {
+                const container = document.getElementById('categoriesList');
+                if (!categories || categories.length === 0) {
+                    container.innerHTML = `<div class="empty-state"><i class="fas fa-folder-open"></i><p>No categories found</p></div>`;
+                    return;
+                }
+
+                // Build tree structure
+                const tree = buildCategoryTree(categories);
+                container.innerHTML = `<ul class="category-tree">${renderTree(tree)}</ul>`;
+            }
+
+            function buildCategoryTree(categories) {
+                const map = {};
+                const roots = [];
+
+                categories.forEach(c => {
+                    map[c.id] = { ...c, children: [] };
+                });
+
+                categories.forEach(c => {
+                    if (c.parent_id && map[c.parent_id]) {
+                        map[c.parent_id].children.push(map[c.id]);
+                    } else {
+                        roots.push(map[c.id]);
+                    }
+                });
+
+                return roots;
+            }
+
+            function renderTree(nodes) {
+                return nodes.map(node => `
+                    <li>
+                        <div class="category-item">
+                            <div class="cat-color-dot" style="background: ${node.color || '#c9a227'};"></div>
+                            <div class="cat-icon"><i class="fas ${node.icon || 'fa-folder'}"></i></div>
+                            <div class="cat-info">
+                                <div class="cat-name">${AdminUtils.escapeHtml(node.name)}</div>
+                                <div class="cat-meta">${node.slug || ''} ${node.children?.length ? `&middot; ${node.children.length} subcategories` : ''}</div>
+                            </div>
+                            <div class="table-actions">
+                                <button class="action-btn edit" onclick="editCategory('${node.id}')" title="Edit"><i class="fas fa-pen"></i></button>
+                                <button class="action-btn delete" onclick="deleteCategory('${node.id}')" title="Delete"><i class="fas fa-trash"></i></button>
+                            </div>
+                        </div>
+                        ${node.children?.length ? `<div class="subcategories">${renderTree(node.children)}</div>` : ''}
+                    </li>
+                `).join('');
+            }
+
+            function updateParentSelect(categories) {
+                const select = document.getElementById('cParent');
+                select.innerHTML = '<option value="">None (Top Level)</option>' +
+                    categories.map(c => `<option value="${c.id}">${AdminUtils.escapeHtml(c.name)}</option>`).join('');
+            }
+
+            window.handleSearch = AdminUtils.debounce(() => {
+                const query = document.getElementById('searchInput').value.toLowerCase();
+                if (!query) {
+                    renderCategories(allCategories);
+                    return;
+                }
+                const filtered = allCategories.filter(c =>
+                    c.name?.toLowerCase().includes(query) ||
+                    c.slug?.toLowerCase().includes(query) ||
+                    c.description?.toLowerCase().includes(query)
+                );
+                renderCategories(filtered);
+            }, 300);
+
+            window.openCategoryModal = function() {
+                document.getElementById('categoryForm').reset();
+                document.getElementById('categoryId').value = '';
+                document.getElementById('modalTitle').textContent = 'Add Category';
+                document.getElementById('categoryModal').classList.add('show');
+            };
+
+            window.closeCategoryModal = function() {
+                document.getElementById('categoryModal').classList.remove('show');
+            };
+
+            window.editCategory = async function(id) {
+                const category = allCategories.find(c => c.id === id);
+                if (!category) return;
+
+                document.getElementById('categoryId').value = category.id;
+                document.getElementById('cName').value = category.name || '';
+                document.getElementById('cSlug').value = category.slug || '';
+                document.getElementById('cParent').value = category.parent_id || '';
+                document.getElementById('cDescription').value = category.description || '';
+                document.getElementById('cIcon').value = category.icon || '';
+                document.getElementById('cColor').value = category.color || '#c9a227';
+                document.getElementById('cSortOrder').value = category.sort_order || 0;
+                document.getElementById('cIsActive').checked = category.is_active !== false;
+
+                document.getElementById('modalTitle').textContent = 'Edit Category';
+                document.getElementById('categoryModal').classList.add('show');
+            };
+
+            window.saveCategory = async function(event) {
+                event.preventDefault();
+                const btn = document.getElementById('saveCategoryBtn');
+                btn.disabled = true;
+
+                const categoryData = {
+                    name: document.getElementById('cName').value,
+                    slug: document.getElementById('cSlug').value || AdminUtils.generateSlug(document.getElementById('cName').value),
+                    parent_id: document.getElementById('cParent').value || null,
+                    description: document.getElementById('cDescription').value || null,
+                    icon: document.getElementById('cIcon').value || null,
+                    color: document.getElementById('cColor').value || null,
+                    sort_order: parseInt(document.getElementById('cSortOrder').value) || 0,
+                    is_active: document.getElementById('cIsActive').checked,
+                };
+
+                const id = document.getElementById('categoryId').value;
+                let result;
+
+                if (id) {
+                    result = await AdminAPI.updateCategory(id, categoryData);
+                } else {
+                    result = await AdminAPI.createCategory(categoryData);
+                }
+
+                btn.disabled = false;
+
+                if (result.error) {
+                    AdminUI.showToast(result.error.message || 'Failed to save category', 'error');
+                } else {
+                    AdminUI.showToast(id ? 'Category updated' : 'Category created', 'success');
+                    closeCategoryModal();
+                    loadCategories();
+                }
+            };
+
+            window.deleteCategory = function(id) {
+                AdminUI.openModal({
+                    title: 'Delete Category',
+                    content: '<p>Are you sure? Products in this category will become uncategorized.</p>',
+                    confirmText: 'Delete',
+                    confirmClass: 'btn-danger',
+                    onConfirm: async () => {
+                        const { error } = await AdminAPI.deleteCategory(id);
+                        if (error) {
+                            AdminUI.showToast('Failed to delete category', 'error');
+                        } else {
+                            AdminUI.showToast('Category deleted', 'success');
+                            loadCategories();
+                        }
+                    }
+                });
+            };
+
+            window.updateCategorySlug = function() {
+                const slugField = document.getElementById('cSlug');
+                if (!slugField.value) {
+                    slugField.value = AdminUtils.generateSlug(document.getElementById('cName').value);
+                }
+            };
+        })();
+    </script>
+</body>
+</html>

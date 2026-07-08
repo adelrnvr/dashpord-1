@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Coupons - VIZION Admin</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+    <link rel="stylesheet" href="css/admin.css">
+    <style>
+        .coupon-card { display: flex; align-items: center; gap: 16px; padding: 20px; background: linear-gradient(135deg, var(--accent-primary-light) 0%, var(--bg-secondary) 100%); border: 1px solid var(--border-color); border-radius: var(--radius-lg); position: relative; overflow: hidden; }
+        .coupon-card::before { content: ''; position: absolute; left: -10px; top: 50%; transform: translateY(-50%); width: 20px; height: 20px; background: var(--bg-primary); border-radius: 50%; }
+        .coupon-card::after { content: ''; position: absolute; right: -10px; top: 50%; transform: translateY(-50%); width: 20px; height: 20px; background: var(--bg-primary); border-radius: 50%; }
+        .coupon-code { font-size: 1.25rem; font-weight: 700; font-family: var(--font-mono); letter-spacing: 0.05em; color: var(--accent-primary); }
+        .coupon-value { font-size: 1.5rem; font-weight: 700; color: var(--text-primary); }
+        .coupon-meta { font-size: 0.8125rem; color: var(--text-tertiary); margin-top: 4px; }
+        .coupon-valid { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; background: var(--accent-green-light); color: var(--accent-green); border-radius: 20px; font-size: 0.75rem; font-weight: 600; }
+        .coupon-expired { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; background: var(--accent-red-light); color: var(--accent-red); border-radius: 20px; font-size: 0.75rem; font-weight: 600; }
+    </style>
+</head>
+<body>
+    <div class="admin-layout">
+        <aside class="admin-sidebar" id="adminSidebar"></aside>
+        <div class="admin-main">
+            <header class="admin-topbar" id="adminTopbar"></header>
+            <div class="admin-content">
+                <div class="toolbar">
+                    <div class="toolbar-left">
+                        <div class="search-box">
+                            <i class="fas fa-search"></i>
+                            <input type="text" id="searchInput" placeholder="Search coupons..." onkeyup="handleSearch()">
+                        </div>
+                    </div>
+                    <div class="toolbar-right">
+                        <button class="btn btn-primary" onclick="openCouponModal()">
+                            <i class="fas fa-plus"></i> Create Coupon
+                        </button>
+                    </div>
+                </div>
+
+                <div class="admin-card">
+                    <div class="card-header">
+                        <h3 class="card-title">All Coupons</h3>
+                    </div>
+                    <div class="admin-table-wrap">
+                        <table class="admin-table" id="couponsTable">
+                            <thead>
+                                <tr>
+                                    <th>Code</th>
+                                    <th>Type</th>
+                                    <th>Value</th>
+                                    <th>Usage</th>
+                                    <th>Valid Period</th>
+                                    <th>Status</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="couponsBody">
+                                <tr><td colspan="7" class="table-loading"><div class="loading-spinner"></div><p>Loading coupons...</p></td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Coupon Modal -->
+    <div class="admin-modal" id="couponModal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3 id="modalTitle">Create Coupon</h3>
+                <button class="modal-close" onclick="closeCouponModal()"><i class="fas fa-times"></i></button>
+            </div>
+            <form id="couponForm" onsubmit="saveCoupon(event)">
+                <input type="hidden" id="couponId">
+                <div class="modal-body">
+                    <div class="form-group">
+                        <label class="form-label">Coupon Code <span class="required">*</span></label>
+                        <input type="text" class="form-input" id="cpCode" required style="text-transform: uppercase; font-family: var(--font-mono); letter-spacing: 0.05em;">
+                        <p class="form-hint">Customers will enter this code at checkout. UPPERCASE recommended.</p>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="form-label">Discount Type <span class="required">*</span></label>
+                            <select class="form-select" id="cpType" required>
+                                <option value="percentage">Percentage (%)</option>
+                                <option value="fixed_amount">Fixed Amount ($)</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Discount Value <span class="required">*</span></label>
+                            <input type="number" class="form-input" id="cpValue" required min="0" step="0.01">
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="form-label">Min Purchase Amount</label>
+                            <input type="number" class="form-input" id="cpMinPurchase" min="0" step="0.01" value="0">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Max Discount</label>
+                            <input type="number" class="form-input" id="cpMaxDiscount" min="0" step="0.01" placeholder="No limit">
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="form-label">Usage Limit</label>
+                            <input type="number" class="form-input" id="cpUsageLimit" min="0" placeholder="Unlimited">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Usage Limit Per Customer</label>
+                            <input type="number" class="form-input" id="cpUsagePerCustomer" min="0" placeholder="Unlimited">
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="form-label">Start Date</label>
+                            <input type="datetime-local" class="form-input" id="cpStartDate">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">End Date</label>
+                            <input type="datetime-local" class="form-input" id="cpEndDate">
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-check">
+                            <input type="checkbox" id="cpFreeShipping">
+                            <span>Free Shipping</span>
+                        </label>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Applies To</label>
+                        <select class="form-select" id="cpAppliesTo">
+                            <option value="entire_order">Entire Order</option>
+                            <option value="specific_products">Specific Products</option>
+                            <option value="specific_categories">Specific Categories</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-check">
+                            <input type="checkbox" id="cpIsActive" checked>
+                            <span>Active</span>
+                        </label>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" onclick="closeCouponModal()">Cancel</button>
+                    <button type="submit" class="btn btn-primary" id="saveCouponBtn">Save Coupon</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script src="js/admin.js"></script>
+    <script>
+        (function() {
+            'use strict';
+
+            let allCoupons = [];
+
+            document.addEventListener('DOMContentLoaded', async () => {
+                await AdminAuth.init();
+                if (!AdminState.isAuthenticated) return;
+                loadCoupons();
+            });
+
+            async function loadCoupons() {
+                AdminUI.showTableLoading('couponsTable');
+                const { data, error } = await AdminAPI.fetchCoupons();
+
+                if (error) {
+                    AdminUI.showToast('Failed to load coupons', 'error');
+                    return;
+                }
+
+                allCoupons = data || [];
+                renderCoupons(allCoupons);
+            }
+
+            function renderCoupons(coupons) {
+                const tbody = document.getElementById('couponsBody');
+                if (!coupons || coupons.length === 0) {
+                    tbody.innerHTML = `<tr><td colspan="7"><div class="empty-state"><i class="fas fa-ticket-alt"></i><p>No coupons found</p></div></td></tr>`;
+                    return;
+                }
+
+                const now = new Date();
+
+                tbody.innerHTML = coupons.map(cp => {
+                    const isExpired = cp.end_date && new Date(cp.end_date) < now;
+                    const isNotStarted = cp.start_date && new Date(cp.start_date) > now;
+                    const isActive = cp.is_active && !isExpired && !isNotStarted;
+
+                    return `
+                        <tr>
+                            <td><span style="font-family: var(--font-mono); font-weight: 600; font-size: 1rem; color: var(--accent-primary); letter-spacing: 0.05em;">${AdminUtils.escapeHtml(cp.code)}</span></td>
+                            <td>${cp.discount_type === 'percentage' ? 'Percentage' : 'Fixed Amount'}</td>
+                            <td style="font-weight: 600;">${cp.discount_type === 'percentage' ? cp.discount_value + '%' : AdminUtils.formatCurrency(cp.discount_value)}</td>
+                            <td>${cp.times_used || 0}${cp.usage_limit ? ' / ' + cp.usage_limit : ''}</td>
+                            <td>
+                                ${cp.start_date ? AdminUtils.formatDate(cp.start_date).split(',')[0] : 'Always'}
+                                ${cp.end_date ? ' - ' + AdminUtils.formatDate(cp.end_date).split(',')[0] : ''}
+                            </td>
+                            <td>
+                                ${isExpired ? '<span class="coupon-expired"><i class="fas fa-times-circle"></i> Expired</span>' :
+                                  isNotStarted ? AdminUtils.getStatusBadge('pending') :
+                                  isActive ? '<span class="coupon-valid"><i class="fas fa-check-circle"></i> Active</span>' :
+                                  AdminUtils.getStatusBadge('inactive')}
+                            </td>
+                            <td>
+                                <div class="table-actions">
+                                    <button class="action-btn edit" onclick="editCoupon('${cp.id}')" title="Edit"><i class="fas fa-pen"></i></button>
+                                    <button class="action-btn delete" onclick="deleteCoupon('${cp.id}')" title="Delete"><i class="fas fa-trash"></i></button>
+                                </div>
+                            </td>
+                        </tr>
+                    `;
+                }).join('');
+            }
+
+            window.handleSearch = AdminUtils.debounce(() => {
+                const query = document.getElementById('searchInput').value.toLowerCase();
+                if (!query) { renderCoupons(allCoupons); return; }
+                const filtered = allCoupons.filter(c => c.code?.toLowerCase().includes(query));
+                renderCoupons(filtered);
+            }, 300);
+
+            window.openCouponModal = function() {
+                document.getElementById('couponForm').reset();
+                document.getElementById('couponId').value = '';
+                document.getElementById('modalTitle').textContent = 'Create Coupon';
+                document.getElementById('couponModal').classList.add('show');
+            };
+
+            window.closeCouponModal = function() {
+                document.getElementById('couponModal').classList.remove('show');
+            };
+
+            window.editCoupon = function(id) {
+                const coupon = allCoupons.find(c => c.id === id);
+                if (!coupon) return;
+
+                document.getElementById('couponId').value = coupon.id;
+                document.getElementById('cpCode').value = coupon.code || '';
+                document.getElementById('cpType').value = coupon.discount_type || 'percentage';
+                document.getElementById('cpValue').value = coupon.discount_value || '';
+                document.getElementById('cpMinPurchase').value = coupon.min_purchase_amount || '0';
+                document.getElementById('cpMaxDiscount').value = coupon.max_discount_amount || '';
+                document.getElementById('cpUsageLimit').value = coupon.usage_limit || '';
+                document.getElementById('cpUsagePerCustomer').value = coupon.usage_limit_per_customer || '';
+                document.getElementById('cpStartDate').value = coupon.start_date ? new Date(coupon.start_date).toISOString().slice(0, 16) : '';
+                document.getElementById('cpEndDate').value = coupon.end_date ? new Date(coupon.end_date).toISOString().slice(0, 16) : '';
+                document.getElementById('cpFreeShipping').checked = coupon.free_shipping || false;
+                document.getElementById('cpAppliesTo').value = coupon.applies_to || 'entire_order';
+                document.getElementById('cpIsActive').checked = coupon.is_active !== false;
+
+                document.getElementById('modalTitle').textContent = 'Edit Coupon';
+                document.getElementById('couponModal').classList.add('show');
+            };
+
+            window.saveCoupon = async function(event) {
+                event.preventDefault();
+                const btn = document.getElementById('saveCouponBtn');
+                btn.disabled = true;
+
+                const couponData = {
+                    code: document.getElementById('cpCode').value.toUpperCase(),
+                    discount_type: document.getElementById('cpType').value,
+                    discount_value: parseFloat(document.getElementById('cpValue').value) || 0,
+                    min_purchase_amount: parseFloat(document.getElementById('cpMinPurchase').value) || 0,
+                    max_discount_amount: parseFloat(document.getElementById('cpMaxDiscount').value) || null,
+                    usage_limit: parseInt(document.getElementById('cpUsageLimit').value) || null,
+                    usage_limit_per_customer: parseInt(document.getElementById('cpUsagePerCustomer').value) || null,
+                    start_date: document.getElementById('cpStartDate').value || null,
+                    end_date: document.getElementById('cpEndDate').value || null,
+                    free_shipping: document.getElementById('cpFreeShipping').checked,
+                    applies_to: document.getElementById('cpAppliesTo').value,
+                    is_active: document.getElementById('cpIsActive').checked,
+                };
+
+                const id = document.getElementById('couponId').value;
+                let result;
+
+                if (id) {
+                    result = await AdminAPI.updateCoupon(id, couponData);
+                } else {
+                    result = await AdminAPI.createCoupon(couponData);
+                }
+
+                btn.disabled = false;
+
+                if (result.error) {
+                    AdminUI.showToast(result.error.message || 'Failed to save coupon', 'error');
+                } else {
+                    AdminUI.showToast(id ? 'Coupon updated' : 'Coupon created', 'success');
+                    closeCouponModal();
+                    loadCoupons();
+                }
+            };
+
+            window.deleteCoupon = function(id) {
+                AdminUI.openModal({
+                    title: 'Delete Coupon',
+                    content: '<p>Are you sure you want to delete this coupon?</p>',
+                    confirmText: 'Delete',
+                    confirmClass: 'btn-danger',
+                    onConfirm: async () => {
+                        const { error } = await AdminAPI.deleteCoupon(id);
+                        if (error) {
+                            AdminUI.showToast('Failed to delete coupon', 'error');
+                        } else {
+                            AdminUI.showToast('Coupon deleted', 'success');
+                            loadCoupons();
+                        }
+                    }
+                });
+            };
+        })();
+    </script>
+</body>
+</html>

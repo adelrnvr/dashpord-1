@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Login - VIZION Admin</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+    <link rel="stylesheet" href="css/admin.css">
+    <style>
+        .login-bg {
+            position: fixed;
+            inset: 0;
+            background: linear-gradient(135deg, #1a1d1f 0%, #2d2f31 50%, #1a1d1f 100%);
+            z-index: -1;
+        }
+        .login-bg::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background: radial-gradient(circle at 30% 20%, rgba(201, 162, 39, 0.08) 0%, transparent 50%),
+                        radial-gradient(circle at 70% 80%, rgba(79, 70, 229, 0.06) 0%, transparent 50%);
+        }
+        .login-box {
+            animation: slideUp 0.5s ease;
+        }
+        @keyframes slideUp {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .login-input {
+            width: 100%;
+            padding: 12px 16px;
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-md);
+            background: var(--bg-primary);
+            font-size: 0.9375rem;
+            transition: all var(--transition-fast);
+        }
+        .login-input:focus {
+            outline: none;
+            border-color: var(--accent-primary);
+            box-shadow: 0 0 0 3px rgba(201, 162, 39, 0.1);
+        }
+        .password-wrap {
+            position: relative;
+        }
+        .password-wrap .login-input {
+            padding-right: 44px;
+        }
+        .password-toggle {
+            position: absolute;
+            right: 12px;
+            top: 50%;
+            transform: translateY(-50%);
+            color: var(--text-muted);
+            cursor: pointer;
+            transition: color var(--transition-fast);
+        }
+        .password-toggle:hover {
+            color: var(--text-primary);
+        }
+        .error-message {
+            display: none;
+            padding: 12px 16px;
+            background: var(--accent-red-light);
+            border: 1px solid var(--accent-red);
+            border-radius: var(--radius-md);
+            color: var(--accent-red);
+            font-size: 0.875rem;
+            margin-bottom: 16px;
+        }
+        .error-message.show {
+            display: block;
+            animation: shake 0.4s ease;
+        }
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-6px); }
+            75% { transform: translateX(6px); }
+        }
+        .loading-spinner-btn {
+            display: none;
+            width: 18px;
+            height: 18px;
+            border: 2px solid rgba(255,255,255,0.3);
+            border-top-color: #fff;
+            border-radius: 50%;
+            animation: spin 0.6s linear infinite;
+        }
+        .btn-loading .loading-spinner-btn {
+            display: inline-block;
+        }
+        .btn-loading .btn-text {
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <div class="login-bg"></div>
+
+    <div class="login-page">
+        <div class="login-box">
+            <div class="login-brand">
+                <div class="brand-icon">V</div>
+                <h1>VIZION<span style="color: var(--accent-primary);">ADMIN</span></h1>
+                <p>Sign in to your admin dashboard</p>
+            </div>
+
+            <div class="error-message" id="errorMessage"></div>
+
+            <form class="login-form" id="loginForm" onsubmit="handleLogin(event)">
+                <div class="form-group">
+                    <label class="form-label">Email Address</label>
+                    <input
+                        type="email"
+                        class="login-input"
+                        id="email"
+                        placeholder="admin@example.com"
+                        required
+                        autocomplete="email"
+                    >
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">Password</label>
+                    <div class="password-wrap">
+                        <input
+                            type="password"
+                            class="login-input"
+                            id="password"
+                            placeholder="Enter your password"
+                            required
+                            autocomplete="current-password"
+                        >
+                        <i class="fas fa-eye password-toggle" id="passwordToggle" onclick="togglePassword()"></i>
+                    </div>
+                </div>
+
+                <button type="submit" class="btn btn-primary" id="loginBtn" style="width: 100%; padding: 12px; margin-top: 8px;">
+                    <div class="loading-spinner-btn"></div>
+                    <span class="btn-text">Sign In</span>
+                </button>
+            </form>
+
+            <div class="login-footer">
+                <p>Protected area. Authorized personnel only.</p>
+                <p style="margin-top: 12px;">
+                    <a href="../index.html"><i class="fas fa-arrow-left" style="margin-right: 6px;"></i>Back to Store</a>
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <script src="js/admin.js"></script>
+    <script>
+        (function() {
+            'use strict';
+
+            // Redirect if already authenticated
+            async function checkAuth() {
+                await AdminAuth.init();
+                if (AdminState.isAuthenticated) {
+                    window.location.href = 'index.html';
+                }
+            }
+            checkAuth();
+
+            window.togglePassword = function() {
+                const input = document.getElementById('password');
+                const icon = document.getElementById('passwordToggle');
+                if (input.type === 'password') {
+                    input.type = 'text';
+                    icon.classList.replace('fa-eye', 'fa-eye-slash');
+                } else {
+                    input.type = 'password';
+                    icon.classList.replace('fa-eye-slash', 'fa-eye');
+                }
+            };
+
+            window.handleLogin = async function(event) {
+                event.preventDefault();
+
+                const email = document.getElementById('email').value.trim();
+                const password = document.getElementById('password').value;
+                const btn = document.getElementById('loginBtn');
+                const errorEl = document.getElementById('errorMessage');
+
+                // Clear previous errors
+                errorEl.classList.remove('show');
+                errorEl.textContent = '';
+
+                // Validate
+                if (!email || !password) {
+                    errorEl.textContent = 'Please enter both email and password.';
+                    errorEl.classList.add('show');
+                    return;
+                }
+
+                // Loading state
+                btn.classList.add('btn-loading');
+                btn.disabled = true;
+
+                try {
+                    const result = await AdminAuth.login(email, password);
+
+                    if (result.success) {
+                        // Small delay for toast to show
+                        setTimeout(() => {
+                            window.location.href = 'index.html';
+                        }, 500);
+                    } else {
+                        errorEl.textContent = result.error || 'Invalid credentials or insufficient permissions.';
+                        errorEl.classList.add('show');
+                    }
+                } catch (err) {
+                    console.error('Login error:', err);
+                    errorEl.textContent = 'An unexpected error occurred. Please try again.';
+                    errorEl.classList.add('show');
+                } finally {
+                    btn.classList.remove('btn-loading');
+                    btn.disabled = false;
+                }
+            };
+        })();
+    </script>
+</body>
+</html>

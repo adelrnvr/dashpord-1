@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Banners - VIZION Admin</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+    <link rel="stylesheet" href="css/admin.css">
+    <style>
+        .banner-preview { position: relative; border-radius: var(--radius-lg); overflow: hidden; aspect-ratio: 21/9; background: var(--bg-tertiary); }
+        .banner-preview img { width: 100%; height: 100%; object-fit: cover; }
+        .banner-preview .banner-overlay { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; padding: 24px; background: linear-gradient(to top, rgba(0,0,0,0.6) 0%, transparent 60%); }
+        .banner-preview .banner-title { color: #fff; font-size: 1.25rem; font-weight: 700; text-shadow: 0 2px 4px rgba(0,0,0,0.3); }
+        .banner-preview .banner-subtitle { color: rgba(255,255,255,0.9); font-size: 0.875rem; margin-top: 4px; text-shadow: 0 1px 2px rgba(0,0,0,0.3); }
+        .banner-card { background: var(--bg-primary); border: 1px solid var(--border-color); border-radius: var(--radius-lg); overflow: hidden; transition: box-shadow var(--transition-base); }
+        .banner-card:hover { box-shadow: var(--shadow-md); }
+        .banner-card .banner-info { padding: 16px 20px; }
+        .banner-position-badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; background: var(--accent-blue-light); color: var(--accent-blue); border-radius: 20px; font-size: 0.75rem; font-weight: 600; }
+    </style>
+</head>
+<body>
+    <div class="admin-layout">
+        <aside class="admin-sidebar" id="adminSidebar"></aside>
+        <div class="admin-main">
+            <header class="admin-topbar" id="adminTopbar"></header>
+            <div class="admin-content">
+                <div class="toolbar">
+                    <div class="toolbar-left">
+                        <div class="search-box">
+                            <i class="fas fa-search"></i>
+                            <input type="text" id="searchInput" placeholder="Search banners..." onkeyup="handleSearch()">
+                        </div>
+                    </div>
+                    <div class="toolbar-right">
+                        <button class="btn btn-primary" onclick="openBannerModal()">
+                            <i class="fas fa-plus"></i> Add Banner
+                        </button>
+                    </div>
+                </div>
+
+                <div id="bannersGrid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(400px, 1fr)); gap: 20px;">
+                    <div class="loading-state" style="grid-column: 1/-1;"><div class="loading-spinner"></div><p>Loading banners...</p></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Banner Modal -->
+    <div class="admin-modal" id="bannerModal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3 id="modalTitle">Add Banner</h3>
+                <button class="modal-close" onclick="closeBannerModal()"><i class="fas fa-times"></i></button>
+            </div>
+            <form id="bannerForm" onsubmit="saveBanner(event)">
+                <input type="hidden" id="bannerId">
+                <div class="modal-body">
+                    <div class="form-group">
+                        <label class="form-label">Title <span class="required">*</span></label>
+                        <input type="text" class="form-input" id="bTitle" required>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Subtitle</label>
+                        <input type="text" class="form-input" id="bSubtitle">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Banner Image <span class="required">*</span></label>
+                        <div class="image-upload" onclick="document.getElementById('bannerImageInput').click()">
+                            <i class="fas fa-cloud-upload-alt"></i>
+                            <p>Click to upload banner image</p>
+                            <p style="font-size: 0.75rem; color: var(--text-muted); margin-top: 4px;">Recommended: 1920x800px</p>
+                        </div>
+                        <input type="file" id="bannerImageInput" accept="image/*" style="display: none;" onchange="handleBannerImageUpload(event)">
+                        <div id="bannerImagePreview" style="margin-top: 12px;"></div>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Link URL</label>
+                        <input type="url" class="form-input" id="bLink" placeholder="https://...">
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="form-label">Position</label>
+                            <select class="form-select" id="bPosition">
+                                <option value="home_hero">Home Hero</option>
+                                <option value="home_middle">Home Middle</option>
+                                <option value="home_bottom">Home Bottom</option>
+                                <option value="category_top">Category Top</option>
+                                <option value="promo_bar">Promo Bar</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Sort Order</label>
+                            <input type="number" class="form-input" id="bSortOrder" value="0" min="0">
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="form-label">Button Text</label>
+                            <input type="text" class="form-input" id="bButtonText" placeholder="Shop Now">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Button Color</label>
+                            <input type="color" class="form-input" id="bButtonColor" value="#c9a227" style="height: 44px; cursor: pointer;">
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="form-label">Start Date</label>
+                            <input type="datetime-local" class="form-input" id="bStartDate">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">End Date</label>
+                            <input type="datetime-local" class="form-input" id="bEndDate">
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-check">
+                            <input type="checkbox" id="bIsActive" checked>
+                            <span>Active</span>
+                        </label>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" onclick="closeBannerModal()">Cancel</button>
+                    <button type="submit" class="btn btn-primary" id="saveBannerBtn">Save Banner</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script src="js/admin.js"></script>
+    <script>
+        (function() {
+            'use strict';
+
+            let allBanners = [];
+            let bannerImageUrl = '';
+
+            document.addEventListener('DOMContentLoaded', async () => {
+                await AdminAuth.init();
+                if (!AdminState.isAuthenticated) return;
+                loadBanners();
+            });
+
+            async function loadBanners() {
+                const container = document.getElementById('bannersGrid');
+                container.innerHTML = '<div class="loading-state" style="grid-column: 1/-1;"><div class="loading-spinner"></div><p>Loading banners...</p></div>';
+
+                const { data, error } = await AdminAPI.fetchBanners();
+
+                if (error) {
+                    AdminUI.showToast('Failed to load banners', 'error');
+                    return;
+                }
+
+                allBanners = data || [];
+                renderBanners(allBanners);
+            }
+
+            function renderBanners(banners) {
+                const container = document.getElementById('bannersGrid');
+                if (!banners || banners.length === 0) {
+                    container.innerHTML = `<div class="empty-state" style="grid-column: 1/-1;"><i class="fas fa-image"></i><p>No banners found</p></div>`;
+                    return;
+                }
+
+                container.innerHTML = banners.map(b => `
+                    <div class="banner-card">
+                        <div class="banner-preview">
+                            ${b.image_url ? `<img src="${b.image_url}" alt="">` : '<div style="display: flex; align-items: center; justify-content: center; height: 100%; color: var(--text-muted);"><i class="fas fa-image" style="font-size: 2rem;"></i></div>'}
+                            ${b.title ? `
+                                <div class="banner-overlay">
+                                    <div class="banner-title">${AdminUtils.escapeHtml(b.title)}</div>
+                                    ${b.subtitle ? `<div class="banner-subtitle">${AdminUtils.escapeHtml(b.subtitle)}</div>` : ''}
+                                </div>
+                            ` : ''}
+                        </div>
+                        <div class="banner-info">
+                            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                                <span class="banner-position-badge"><i class="fas fa-map-marker-alt"></i> ${AdminUtils.escapeHtml(b.position?.replace('_', ' ') || 'home hero')}</span>
+                                <div class="table-actions">
+                                    <button class="action-btn edit" onclick="editBanner('${b.id}')" title="Edit"><i class="fas fa-pen"></i></button>
+                                    <button class="action-btn delete" onclick="deleteBanner('${b.id}')" title="Delete"><i class="fas fa-trash"></i></button>
+                                </div>
+                            </div>
+                            <div style="display: flex; justify-content: space-between; font-size: 0.8125rem; color: var(--text-tertiary);">
+                                <span>Order: ${b.sort_order || 0}</span>
+                                ${AdminUtils.getStatusBadge(b.is_active !== false ? 'active' : 'inactive')}
+                            </div>
+                        </div>
+                    </div>
+                `).join('');
+            }
+
+            window.handleSearch = AdminUtils.debounce(() => {
+                const query = document.getElementById('searchInput').value.toLowerCase();
+                if (!query) { renderBanners(allBanners); return; }
+                const filtered = allBanners.filter(b =>
+                    b.title?.toLowerCase().includes(query) ||
+                    b.subtitle?.toLowerCase().includes(query) ||
+                    b.position?.toLowerCase().includes(query)
+                );
+                renderBanners(filtered);
+            }, 300);
+
+            window.openBannerModal = function() {
+                document.getElementById('bannerForm').reset();
+                document.getElementById('bannerId').value = '';
+                document.getElementById('modalTitle').textContent = 'Add Banner';
+                bannerImageUrl = '';
+                document.getElementById('bannerImagePreview').innerHTML = '';
+                document.getElementById('bannerModal').classList.add('show');
+            };
+
+            window.closeBannerModal = function() {
+                document.getElementById('bannerModal').classList.remove('show');
+            };
+
+            window.handleBannerImageUpload = async function(event) {
+                const file = event.target.files[0];
+                if (!file) return;
+
+                const { url, error } = await AdminAPI.uploadImage(file, 'product-images', 'banners');
+                if (error) {
+                    AdminUI.showToast('Failed to upload image', 'error');
+                    return;
+                }
+
+                bannerImageUrl = url;
+                document.getElementById('bannerImagePreview').innerHTML = `
+                    <img src="${url}" style="max-width: 100%; max-height: 200px; border-radius: var(--radius-md); border: 1px solid var(--border-color);">
+                `;
+            };
+
+            window.editBanner = function(id) {
+                const banner = allBanners.find(b => b.id === id);
+                if (!banner) return;
+
+                document.getElementById('bannerId').value = banner.id;
+                document.getElementById('bTitle').value = banner.title || '';
+                document.getElementById('bSubtitle').value = banner.subtitle || '';
+                document.getElementById('bLink').value = banner.link_url || '';
+                document.getElementById('bPosition').value = banner.position || 'home_hero';
+                document.getElementById('bSortOrder').value = banner.sort_order || 0;
+                document.getElementById('bButtonText').value = banner.button_text || '';
+                document.getElementById('bButtonColor').value = banner.button_color || '#c9a227';
+                document.getElementById('bStartDate').value = banner.start_date ? new Date(banner.start_date).toISOString().slice(0, 16) : '';
+                document.getElementById('bEndDate').value = banner.end_date ? new Date(banner.end_date).toISOString().slice(0, 16) : '';
+                document.getElementById('bIsActive').checked = banner.is_active !== false;
+
+                bannerImageUrl = banner.image_url || '';
+                if (bannerImageUrl) {
+                    document.getElementById('bannerImagePreview').innerHTML = `<img src="${bannerImageUrl}" style="max-width: 100%; max-height: 200px; border-radius: var(--radius-md); border: 1px solid var(--border-color);">`;
+                } else {
+                    document.getElementById('bannerImagePreview').innerHTML = '';
+                }
+
+                document.getElementById('modalTitle').textContent = 'Edit Banner';
+                document.getElementById('bannerModal').classList.add('show');
+            };
+
+            window.saveBanner = async function(event) {
+                event.preventDefault();
+                const btn = document.getElementById('saveBannerBtn');
+                btn.disabled = true;
+
+                const bannerData = {
+                    title: document.getElementById('bTitle').value,
+                    subtitle: document.getElementById('bSubtitle').value || null,
+                    image_url: bannerImageUrl || null,
+                    link_url: document.getElementById('bLink').value || null,
+                    position: document.getElementById('bPosition').value,
+                    sort_order: parseInt(document.getElementById('bSortOrder').value) || 0,
+                    button_text: document.getElementById('bButtonText').value || null,
+                    button_color: document.getElementById('bButtonColor').value || null,
+                    start_date: document.getElementById('bStartDate').value || null,
+                    end_date: document.getElementById('bEndDate').value || null,
+                    is_active: document.getElementById('bIsActive').checked,
+                };
+
+                const id = document.getElementById('bannerId').value;
+                let result;
+
+                if (id) {
+                    result = await AdminAPI.updateBanner(id, bannerData);
+                } else {
+                    result = await AdminAPI.createBanner(bannerData);
+                }
+
+                btn.disabled = false;
+
+                if (result.error) {
+                    AdminUI.showToast(result.error.message || 'Failed to save banner', 'error');
+                } else {
+                    AdminUI.showToast(id ? 'Banner updated' : 'Banner created', 'success');
+                    closeBannerModal();
+                    loadBanners();
+                }
+            };
+
+            window.deleteBanner = function(id) {
+                AdminUI.openModal({
+                    title: 'Delete Banner',
+                    content: '<p>Are you sure you want to delete this banner?</p>',
+                    confirmText: 'Delete',
+                    confirmClass: 'btn-danger',
+                    onConfirm: async () => {
+                        const { error } = await AdminAPI.deleteBanner(id);
+                        if (error) {
+                            AdminUI.showToast('Failed to delete banner', 'error');
+                        } else {
+                            AdminUI.showToast('Banner deleted', 'success');
+                            loadBanners();
+                        }
+                    }
+                });
+            };
+        })();
+    </script>
+</body>
+</html>

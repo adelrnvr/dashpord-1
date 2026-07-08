@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Settings - VIZION Admin</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+    <link rel="stylesheet" href="css/admin.css">
+</head>
+<body>
+    <div class="admin-layout">
+        <aside class="admin-sidebar" id="adminSidebar"></aside>
+        <div class="admin-main">
+            <header class="admin-topbar" id="adminTopbar"></header>
+            <div class="admin-content">
+                <div style="display: grid; grid-template-columns: 240px 1fr; gap: 24px;">
+                    <!-- Settings Navigation -->
+                    <div class="admin-card" style="height: fit-content;">
+                        <div style="padding: 16px 0;">
+                            <button class="settings-nav-btn active" onclick="showSettingTab('general', this)">
+                                <i class="fas fa-store"></i> General
+                            </button>
+                            <button class="settings-nav-btn" onclick="showSettingTab('payment', this)">
+                                <i class="fas fa-credit-card"></i> Payment
+                            </button>
+                            <button class="settings-nav-btn" onclick="showSettingTab('shipping', this)">
+                                <i class="fas fa-shipping-fast"></i> Shipping
+                            </button>
+                            <button class="settings-nav-btn" onclick="showSettingTab('tax', this)">
+                                <i class="fas fa-calculator"></i> Tax
+                            </button>
+                            <button class="settings-nav-btn" onclick="showSettingTab('notifications', this)">
+                                <i class="fas fa-bell"></i> Notifications
+                            </button>
+                            <button class="settings-nav-btn" onclick="showSettingTab('security', this)">
+                                <i class="fas fa-shield-alt"></i> Security
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Settings Content -->
+                    <div>
+                        <!-- General Settings -->
+                        <div class="admin-card settings-tab" id="setting-general">
+                            <div class="card-header"><h3 class="card-title">General Settings</h3></div>
+                            <div class="card-body">
+                                <div class="form-row">
+                                    <div class="form-group">
+                                        <label class="form-label">Store Name</label>
+                                        <input type="text" class="form-input" id="sStoreName" value="VIZION">
+                                    </div>
+                                    <div class="form-group">
+                                        <label class="form-label">Store Email</label>
+                                        <input type="email" class="form-input" id="sStoreEmail" value="support@vizionstore.com">
+                                    </div>
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label">Store Description</label>
+                                    <textarea class="form-textarea" id="sStoreDesc" rows="3">Premium fashion for the modern individual.</textarea>
+                                </div>
+                                <div class="form-row">
+                                    <div class="form-group">
+                                        <label class="form-label">Currency</label>
+                                        <select class="form-select" id="sCurrency">
+                                            <option value="USD" selected>USD - US Dollar</option>
+                                            <option value="EUR">EUR - Euro</option>
+                                            <option value="GBP">GBP - British Pound</option>
+                                            <option value="AED">AED - UAE Dirham</option>
+                                        </select>
+                                    </div>
+                                    <div class="form-group">
+                                        <label class="form-label">Timezone</label>
+                                        <select class="form-select" id="sTimezone">
+                                            <option value="UTC" selected>UTC</option>
+                                            <option value="America/New_York">Eastern Time (ET)</option>
+                                            <option value="America/Chicago">Central Time (CT)</option>
+                                            <option value="America/Denver">Mountain Time (MT)</option>
+                                            <option value="America/Los_Angeles">Pacific Time (PT)</option>
+                                            <option value="Europe/London">London (GMT)</option>
+                                            <option value="Europe/Paris">Paris (CET)</option>
+                                            <option value="Asia/Dubai">Dubai (GST)</option>
+                                        </select>
+                                    </div>
+                                </div>
+                                <div class="form-row">
+                                    <div class="form-group">
+                                        <label class="form-label">Logo URL</label>
+                                        <input type="url" class="form-input" id="sLogoUrl" placeholder="https://...">
+                                    </div>
+                                    <div class="form-group">
+                                        <label class="form-label">Favicon URL</label>
+                                        <input type="url" class="form-input" id="sFaviconUrl" placeholder="https://...">
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Payment Settings -->
+                        <div class="admin-card settings-tab" id="setting-payment" style="display: none;">
+                            <div class="card-header"><h3 class="card-title">Payment Settings</h3></div>
+                            <div class="card-body">
+                                <div class="form-group">
+                                    <label class="form-check">
+                                        <input type="checkbox" id="sEnableStripe" checked>
+                                        <span>Enable Stripe Payments</span>
+                                    </label>
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label">Stripe Publishable Key</label>
+                                    <input type="text" class="form-input" id="sStripePubKey" placeholder="pk_live_...">
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label">Stripe Secret Key</label>
+                                    <input type="password" class="form-input" id="sStripeSecret" placeholder="sk_live_...">
+                                </div>
+                                <hr style="border: none; border-top: 1px solid var(--border-light); margin: 24px 0;">
+                                <div class="form-group">
+                                    <label class="form-check">
+                                        <input type="checkbox" id="sEnableCOD">
+                                        <span>Enable Cash on Delivery (COD)</span>
+                                    </label>
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-check">
+                                        <input type="checkbox" id="sEnableBankTransfer">
+                                        <span>Enable Bank Transfer</span>
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Shipping Settings -->
+                        <div class="admin-card settings-tab" id="setting-shipping" style="display: none;">
+                            <div class="card-header"><h3 class="card-title">Shipping Settings</h3></div>
+                            <div class="card-body">
+                                <div class="form-row">
+                                    <div class="form-group">
+                                        <label class="form-label">Free Shipping Threshold</label>
+                                        <input type="number" class="form-input" id="sFreeShipping" value="100" min="0" step="0.01">
+                                    </div>
+                                    <div class="form-group">
+                                        <label class="form-label">Flat Shipping Rate</label>
+                                        <input type="number" class="form-input" id="sFlatRate" value="8.99" min="0" step="0.01">
+                                    </div>
+                                </div>
+                                <div class="form-row">
+                                    <div class="form-group">
+                                        <label class="form-label">Shipping From Address</label>
+                                        <textarea class="form-textarea" id="sShipFrom" rows="3" placeholder="Your warehouse address..."></textarea>
+                                    </div>
+                                    <div class="form-group">
+                                        <label class="form-label">Return Address</label>
+                                        <textarea class="form-textarea" id="sReturnAddr" rows="3" placeholder="Returns address if different..."></textarea>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Tax Settings -->
+                        <div class="admin-card settings-tab" id="setting-tax" style="display: none;">
+                            <div class="card-header"><h3 class="card-title">Tax Settings</h3></div>
+                            <div class="card-body">
+                                <div class="form-group">
+                                    <label class="form-check">
+                                        <input type="checkbox" id="sEnableTax" checked>
+                                        <span>Enable Tax Calculation</span>
+                                    </label>
+                                </div>
+                                <div class="form-row">
+                                    <div class="form-group">
+                                        <label class="form-label">Default Tax Rate (%)</label>
+                                        <input type="number" class="form-input" id="sTaxRate" value="8" min="0" max="100" step="0.01">
+                                    </div>
+                                    <div class="form-group">
+                                        <label class="form-label">Tax Display</label>
+                                        <select class="form-select" id="sTaxDisplay">
+                                            <option value="exclusive" selected>Exclusive (added at checkout)</option>
+                                            <option value="inclusive">Inclusive (included in price)</option>
+                                        </select>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Notification Settings -->
+                        <div class="admin-card settings-tab" id="setting-notifications" style="display: none;">
+                            <div class="card-header"><h3 class="card-title">Notification Settings</h3></div>
+                            <div class="card-body">
+                                <div class="form-group">
+                                    <label class="form-check">
+                                        <input type="checkbox" id="sNotifyNewOrder" checked>
+                                        <span>New order notifications</span>
+                                    </label>
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-check">
+                                        <input type="checkbox" id="sNotifyLowStock" checked>
+                                        <span>Low stock alerts</span>
+                                    </label>
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-check">
+                                        <input type="checkbox" id="sNotifyCustomerSignup">
+                                        <span>New customer signup</span>
+                                    </label>
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label">Notification Email</label>
+                                    <input type="email" class="form-input" id="sNotifyEmail" value="admin@vizionstore.com">
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Security Settings -->
+                        <div class="admin-card settings-tab" id="setting-security" style="display: none;">
+                            <div class="card-header"><h3 class="card-title">Security</h3></div>
+                            <div class="card-body">
+                                <div class="form-row">
+                                    <div class="form-group">
+                                        <label class="form-label">Current Password</label>
+                                        <input type="password" class="form-input" id="sCurrentPass">
+                                    </div>
+                                </div>
+                                <div class="form-row">
+                                    <div class="form-group">
+                                        <label class="form-label">New Password</label>
+                                        <input type="password" class="form-input" id="sNewPass">
+                                    </div>
+                                    <div class="form-group">
+                                        <label class="form-label">Confirm New Password</label>
+                                        <input type="password" class="form-input" id="sConfirmPass">
+                                    </div>
+                                </div>
+                                <hr style="border: none; border-top: 1px solid var(--border-light); margin: 24px 0;">
+                                <div class="form-group">
+                                    <label class="form-label">Two-Factor Authentication</label>
+                                    <p class="form-hint">2FA will be available in a future update.</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div style="display: flex; justify-content: flex-end; gap: 12px; margin-top: 20px;">
+                            <button class="btn btn-secondary" onclick="loadSettings()">Reset</button>
+                            <button class="btn btn-primary" onclick="saveSettings()">
+                                <i class="fas fa-save"></i> Save Settings
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <style>
+        .settings-nav-btn { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 20px; font-size: 0.875rem; font-weight: 500; color: var(--text-secondary); transition: all var(--transition-fast); border-left: 3px solid transparent; }
+        .settings-nav-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
+        .settings-nav-btn.active { background: var(--accent-primary-light); color: var(--accent-primary); border-left-color: var(--accent-primary); }
+        .settings-nav-btn i { width: 20px; text-align: center; }
+    </style>
+
+    <script src="js/admin.js"></script>
+    <script>
+        (function() {
+            'use strict';
+
+            document.addEventListener('DOMContentLoaded', async () => {
+                await AdminAuth.init();
+                if (!AdminState.isAuthenticated) return;
+                loadSettings();
+            });
+
+            async function loadSettings() {
+                // Load settings from Supabase or localStorage
+                const saved = localStorage.getItem('vizion_settings');
+                if (saved) {
+                    try {
+                        const settings = JSON.parse(saved);
+                        Object.keys(settings).forEach(key => {
+                            const el = document.getElementById(key);
+                            if (el) {
+                                if (el.type === 'checkbox') el.checked = settings[key];
+                                else el.value = settings[key] || '';
+                            }
+                        });
+                    } catch (e) { console.error('Settings parse error', e); }
+                }
+            }
+
+            window.showSettingTab = function(tab, btn) {
+                document.querySelectorAll('.settings-tab').forEach(el => el.style.display = 'none');
+                document.getElementById('setting-' + tab).style.display = 'block';
+                document.querySelectorAll('.settings-nav-btn').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+            };
+
+            window.saveSettings = function() {
+                const settings = {};
+                document.querySelectorAll('.settings-tab input, .settings-tab textarea, .settings-tab select').forEach(el => {
+                    if (el.id) {
+                        settings[el.id] = el.type === 'checkbox' ? el.checked : el.value;
+                    }
+                });
+
+                localStorage.setItem('vizion_settings', JSON.stringify(settings));
+                AdminUI.showToast('Settings saved successfully', 'success');
+            };
+        })();
+    </script>
+</body>
+</html>

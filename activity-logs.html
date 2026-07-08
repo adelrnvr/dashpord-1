@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Activity Logs - VIZION Admin</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+    <link rel="stylesheet" href="css/admin.css">
+    <style>
+        .log-item { display: flex; align-items: flex-start; gap: 14px; padding: 14px 20px; border-bottom: 1px solid var(--border-light); transition: background var(--transition-fast); }
+        .log-item:hover { background: var(--bg-hover); }
+        .log-icon { width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 0.8rem; flex-shrink: 0; }
+        .log-icon.create { background: var(--accent-green-light); color: var(--accent-green); }
+        .log-icon.update { background: var(--accent-blue-light); color: var(--accent-blue); }
+        .log-icon.delete { background: var(--accent-red-light); color: var(--accent-red); }
+        .log-icon.login { background: var(--accent-orange-light); color: var(--accent-orange); }
+        .log-icon.default { background: var(--bg-tertiary); color: var(--text-secondary); }
+        .log-content { flex: 1; min-width: 0; }
+        .log-title { font-size: 0.875rem; font-weight: 500; }
+        .log-meta { font-size: 0.75rem; color: var(--text-tertiary); margin-top: 2px; }
+        .log-time { font-size: 0.75rem; color: var(--text-muted); white-space: nowrap; }
+    </style>
+</head>
+<body>
+    <div class="admin-layout">
+        <aside class="admin-sidebar" id="adminSidebar"></aside>
+        <div class="admin-main">
+            <header class="admin-topbar" id="adminTopbar"></header>
+            <div class="admin-content">
+                <div class="toolbar">
+                    <div class="toolbar-left">
+                        <div class="search-box">
+                            <i class="fas fa-search"></i>
+                            <input type="text" id="searchInput" placeholder="Search logs..." onkeyup="handleSearch()">
+                        </div>
+                        <select class="filter-select" id="actionFilter" onchange="loadLogs()">
+                            <option value="">All Actions</option>
+                            <option value="create">Create</option>
+                            <option value="update">Update</option>
+                            <option value="delete">Delete</option>
+                            <option value="login">Login</option>
+                            <option value="logout">Logout</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="admin-card" style="overflow: hidden;">
+                    <div id="logsList">
+                        <div class="loading-state" style="padding: 40px;"><div class="loading-spinner"></div><p>Loading activity logs...</p></div>
+                    </div>
+                </div>
+                <div class="pagination-bar" id="paginationBar"></div>
+            </div>
+        </div>
+    </div>
+
+    <script src="js/admin.js"></script>
+    <script>
+        (function() {
+            'use strict';
+
+            let currentPage = 1;
+            let allLogs = [];
+
+            document.addEventListener('DOMContentLoaded', async () => {
+                await AdminAuth.init();
+                if (!AdminState.isAuthenticated) return;
+                loadLogs();
+            });
+
+            async function loadLogs() {
+                const container = document.getElementById('logsList');
+                container.innerHTML = '<div class="loading-state" style="padding: 40px;"><div class="loading-spinner"></div><p>Loading activity logs...</p></div>';
+
+                const { data, count, error } = await AdminAPI.fetchActivityLogs({ page: currentPage });
+
+                if (error) {
+                    container.innerHTML = `<div class="empty-state" style="padding: 40px;"><i class="fas fa-exclamation-circle"></i><p>Failed to load logs</p></div>`;
+                    return;
+                }
+
+                allLogs = data || [];
+                renderLogs(allLogs);
+                AdminUI.renderPagination('paginationBar', currentPage, Math.ceil((count || 0) / 50), count || 0, 'AdminLogs.goToPage');
+            }
+
+            function renderLogs(logs) {
+                const container = document.getElementById('logsList');
+                if (!logs || logs.length === 0) {
+                    container.innerHTML = `<div class="empty-state" style="padding: 40px;"><i class="fas fa-clipboard-list"></i><p>No activity logs</p></div>`;
+                    return;
+                }
+
+                container.innerHTML = logs.map(log => {
+                    const action = log.action || 'unknown';
+                    const iconClass = ['create', 'update', 'delete', 'login'].includes(action) ? action : 'default';
+                    const icon = action === 'create' ? 'fa-plus' : action === 'update' ? 'fa-pen' : action === 'delete' ? 'fa-trash' : action === 'login' ? 'fa-sign-in-alt' : 'fa-circle';
+
+                    return `
+                        <div class="log-item">
+                            <div class="log-icon ${iconClass}"><i class="fas ${icon}"></i></div>
+                            <div class="log-content">
+                                <div class="log-title">${AdminUtils.escapeHtml(log.title || `${action} ${log.entity_type || 'item'}`)}</div>
+                                <div class="log-meta">
+                                    ${AdminUtils.escapeHtml(log.profiles?.full_name || 'System')}
+                                    ${log.entity_type ? `&middot; ${log.entity_type}` : ''}
+                                    ${log.ip_address ? `&middot; ${log.ip_address}` : ''}
+                                </div>
+                            </div>
+                            <div class="log-time">${AdminUtils.formatDate(log.created_at)}</div>
+                        </div>
+                    `;
+                }).join('');
+            }
+
+            window.goToPage = function(page) {
+                currentPage = page;
+                loadLogs();
+            };
+
+            window.handleSearch = AdminUtils.debounce(() => {
+                const query = document.getElementById('searchInput').value.toLowerCase();
+                const actionFilter = document.getElementById('actionFilter').value;
+
+                let filtered = allLogs;
+                if (query) {
+                    filtered = filtered.filter(l =>
+                        (l.title || '').toLowerCase().includes(query) ||
+                        (l.entity_type || '').toLowerCase().includes(query) ||
+                        (l.profiles?.full_name || '').toLowerCase().includes(query)
+                    );
+                }
+                if (actionFilter) {
+                    filtered = filtered.filter(l => l.action === actionFilter);
+                }
+                renderLogs(filtered);
+            }, 300);
+        })();
+    </script>
+</body>
+</html>

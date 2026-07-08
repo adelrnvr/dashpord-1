@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Customers - VIZION Admin</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+    <link rel="stylesheet" href="css/admin.css">
+    <style>
+        .customer-detail-header { display: flex; align-items: center; gap: 20px; margin-bottom: 24px; padding-bottom: 24px; border-bottom: 1px solid var(--border-light); }
+        .customer-avatar-large { width: 80px; height: 80px; border-radius: 50%; background: var(--accent-primary-light); color: var(--accent-primary); display: flex; align-items: center; justify-content: center; font-size: 2rem; font-weight: 600; flex-shrink: 0; }
+        .customer-avatar-large img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+        .customer-info h3 { font-size: 1.25rem; font-weight: 600; margin-bottom: 4px; }
+        .customer-info p { font-size: 0.875rem; color: var(--text-secondary); }
+        .customer-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 24px; }
+        .customer-stat { background: var(--bg-secondary); padding: 16px; border-radius: var(--radius-md); text-align: center; }
+        .customer-stat-value { font-size: 1.25rem; font-weight: 700; color: var(--text-primary); }
+        .customer-stat-label { font-size: 0.75rem; color: var(--text-tertiary); text-transform: uppercase; letter-spacing: 0.05em; margin-top: 4px; }
+        .address-card { background: var(--bg-secondary); padding: 16px; border-radius: var(--radius-md); margin-bottom: 12px; }
+        .address-card h4 { font-size: 0.875rem; font-weight: 600; margin-bottom: 8px; }
+        .address-card p { font-size: 0.8125rem; color: var(--text-secondary); line-height: 1.6; }
+    </style>
+</head>
+<body>
+    <div class="admin-layout">
+        <aside class="admin-sidebar" id="adminSidebar"></aside>
+        <div class="admin-main">
+            <header class="admin-topbar" id="adminTopbar"></header>
+            <div class="admin-content">
+                <div class="toolbar">
+                    <div class="toolbar-left">
+                        <div class="search-box">
+                            <i class="fas fa-search"></i>
+                            <input type="text" id="searchInput" placeholder="Search customers..." onkeyup="handleSearch()">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="admin-table-wrap">
+                    <table class="admin-table" id="customersTable">
+                        <thead>
+                            <tr>
+                                <th>Customer</th>
+                                <th>Email</th>
+                                <th>Phone</th>
+                                <th>Joined</th>
+                                <th>Status</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="customersBody">
+                            <tr><td colspan="6" class="table-loading"><div class="loading-spinner"></div><p>Loading customers...</p></td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="pagination-bar" id="paginationBar"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Customer Detail Modal -->
+    <div class="admin-modal modal-lg" id="customerModal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>Customer Details</h3>
+                <button class="modal-close" onclick="closeCustomerModal()"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="modal-body" id="customerDetailBody">
+                <div class="loading-state"><div class="loading-spinner"></div><p>Loading customer...</p></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeCustomerModal()">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="js/admin.js"></script>
+    <script>
+        (function() {
+            'use strict';
+
+            let currentPage = 1;
+
+            document.addEventListener('DOMContentLoaded', async () => {
+                await AdminAuth.init();
+                if (!AdminState.isAuthenticated) return;
+                loadCustomers();
+            });
+
+            async function loadCustomers() {
+                const search = document.getElementById('searchInput').value;
+
+                AdminUI.showTableLoading('customersTable');
+
+                const { data, count, error } = await AdminAPI.fetchCustomers({
+                    page: currentPage,
+                    search,
+                });
+
+                if (error) {
+                    AdminUI.showToast('Failed to load customers', 'error');
+                    return;
+                }
+
+                renderCustomers(data);
+                AdminUI.renderPagination('paginationBar', currentPage, Math.ceil(count / AdminUtils.CONFIG.PER_PAGE), count, 'AdminCustomers.goToPage');
+            }
+
+            function renderCustomers(customers) {
+                const tbody = document.getElementById('customersBody');
+                if (!customers || customers.length === 0) {
+                    tbody.innerHTML = `<tr><td colspan="6"><div class="empty-state"><i class="fas fa-users"></i><p>No customers found</p></div></td></tr>`;
+                    return;
+                }
+
+                tbody.innerHTML = customers.map(c => `
+                    <tr>
+                        <td>
+                            <div class="td-product">
+                                <div class="user-avatar" style="width: 40px; height: 40px; background: var(--accent-primary-light); color: var(--accent-primary); display: flex; align-items: center; justify-content: center; border-radius: 50%; font-weight: 600; font-size: 0.875rem;">
+                                    ${c.avatar_url ? `<img src="${c.avatar_url}" style="width: 100%; height: 100%; border-radius: 50%; object-fit: cover;">` : (c.full_name || c.email || '?').charAt(0).toUpperCase()}
+                                </div>
+                                <div class="td-product-info">
+                                    <div class="td-product-name">${AdminUtils.escapeHtml(c.full_name || 'No Name')}</div>
+                                    <div class="td-product-meta">ID: ${c.id?.slice(0, 8)}</div>
+                                </div>
+                            </div>
+                        </td>
+                        <td>${AdminUtils.escapeHtml(c.email || '-')}</td>
+                        <td>${AdminUtils.escapeHtml(c.phone || '-')}</td>
+                        <td>${AdminUtils.formatDate(c.created_at)}</td>
+                        <td>${AdminUtils.getStatusBadge(c.is_active !== false ? 'active' : 'inactive')}</td>
+                        <td>
+                            <div class="table-actions">
+                                <button class="action-btn view" onclick="viewCustomer('${c.id}')" title="View"><i class="fas fa-eye"></i></button>
+                            </div>
+                        </td>
+                    </tr>
+                `).join('');
+            }
+
+            window.goToPage = function(page) {
+                currentPage = page;
+                loadCustomers();
+            };
+
+            window.handleSearch = AdminUtils.debounce(() => {
+                currentPage = 1;
+                loadCustomers();
+            }, 300);
+
+            window.viewCustomer = async function(id) {
+                document.getElementById('customerModal').classList.add('show');
+                document.getElementById('customerDetailBody').innerHTML = `<div class="loading-state"><div class="loading-spinner"></div><p>Loading customer...</p></div>`;
+
+                const { data, error } = await AdminAPI.fetchCustomerById(id);
+
+                if (error || !data) {
+                    document.getElementById('customerDetailBody').innerHTML = `<div class="empty-state"><i class="fas fa-exclamation-circle"></i><p>Failed to load customer</p></div>`;
+                    return;
+                }
+
+                renderCustomerDetail(data);
+            };
+
+            function renderCustomerDetail(customer) {
+                const orders = customer.orders || [];
+                const totalSpent = orders.reduce((sum, o) => sum + (o.total_amount || 0), 0);
+                const totalOrders = orders.length;
+
+                document.getElementById('customerDetailBody').innerHTML = `
+                    <div class="customer-detail-header">
+                        <div class="customer-avatar-large">
+                            ${customer.avatar_url ? `<img src="${customer.avatar_url}" alt="">` : (customer.full_name || '?').charAt(0).toUpperCase()}
+                        </div>
+                        <div class="customer-info">
+                            <h3>${AdminUtils.escapeHtml(customer.full_name || 'No Name')}</h3>
+                            <p>${AdminUtils.escapeHtml(customer.email || '')} ${customer.phone ? `&middot; ${customer.phone}` : ''}</p>
+                            <p style="margin-top: 4px;">Customer since ${new Date(customer.created_at).toLocaleDateString('en-US', { year: 'numeric', month: 'long' })}</p>
+                        </div>
+                    </div>
+
+                    <div class="customer-stats">
+                        <div class="customer-stat">
+                            <div class="customer-stat-value">${totalOrders}</div>
+                            <div class="customer-stat-label">Orders</div>
+                        </div>
+                        <div class="customer-stat">
+                            <div class="customer-stat-value">${AdminUtils.formatCurrency(totalSpent)}</div>
+                            <div class="customer-stat-label">Total Spent</div>
+                        </div>
+                        <div class="customer-stat">
+                            <div class="customer-stat-value">${AdminUtils.formatCurrency(totalOrders > 0 ? totalSpent / totalOrders : 0)}</div>
+                            <div class="customer-stat-label">Avg. Order</div>
+                        </div>
+                    </div>
+
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 24px;">
+                        <div>
+                            <h4 style="font-size: 0.875rem; font-weight: 600; margin-bottom: 12px;">Shipping Addresses</h4>
+                            ${customer.addresses?.length ? customer.addresses.map(addr => `
+                                <div class="address-card">
+                                    <p>${AdminUtils.escapeHtml(addr)}</p>
+                                </div>
+                            `).join('') : '<p style="color: var(--text-tertiary); font-size: 0.875rem;">No addresses saved</p>'}
+                        </div>
+                        <div>
+                            <h4 style="font-size: 0.875rem; font-weight: 600; margin-bottom: 12px;">Recent Orders</h4>
+                            ${orders.length ? orders.slice(0, 5).map(order => `
+                                <div class="address-card" style="cursor: pointer;" onclick="window.location.href='orders.html?id=${order.id}'">
+                                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                                        <span style="font-weight: 600; font-size: 0.875rem;">#${AdminUtils.escapeHtml(order.order_number || order.id?.slice(0, 8))}</span>
+                                        <span>${AdminUtils.formatCurrency(order.total_amount)}</span>
+                                    </div>
+                                    <div style="display: flex; justify-content: space-between; margin-top: 4px;">
+                                        <span style="font-size: 0.8125rem; color: var(--text-tertiary);">${AdminUtils.formatDate(order.created_at)}</span>
+                                        ${AdminUtils.getStatusBadge(order.status)}
+                                    </div>
+                                </div>
+                            `).join('') : '<p style="color: var(--text-tertiary); font-size: 0.875rem;">No orders yet</p>'}
+                        </div>
+                    </div>
+                `;
+            }
+
+            window.closeCustomerModal = function() {
+                document.getElementById('customerModal').classList.remove('show');
+            };
+        })();
+    </script>
+</body>
+</html>

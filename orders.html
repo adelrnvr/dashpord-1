@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Orders - VIZION Admin</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+    <link rel="stylesheet" href="css/admin.css">
+    <style>
+        .order-detail-modal .order-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; padding-bottom: 20px; border-bottom: 1px solid var(--border-light); flex-wrap: wrap; gap: 12px; }
+        .order-detail-modal .order-meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 16px; margin-bottom: 24px; }
+        .order-detail-modal .meta-item { background: var(--bg-secondary); padding: 12px 16px; border-radius: var(--radius-md); }
+        .order-detail-modal .meta-label { font-size: 0.75rem; color: var(--text-tertiary); text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 4px; }
+        .order-detail-modal .meta-value { font-weight: 600; font-size: 0.9375rem; }
+        .timeline { position: relative; padding-left: 28px; }
+        .timeline::before { content: ''; position: absolute; left: 8px; top: 0; bottom: 0; width: 2px; background: var(--border-color); }
+        .timeline-item { position: relative; padding-bottom: 20px; }
+        .timeline-item::before { content: ''; position: absolute; left: -24px; top: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--bg-primary); border: 2px solid var(--accent-primary); }
+        .timeline-item.completed::before { background: var(--accent-primary); }
+        .timeline-time { font-size: 0.75rem; color: var(--text-tertiary); }
+        .timeline-text { font-size: 0.875rem; margin-top: 2px; }
+        .invoice-box { background: var(--bg-primary); border: 1px solid var(--border-color); border-radius: var(--radius-lg); padding: 32px; }
+        .invoice-header { display: flex; justify-content: space-between; margin-bottom: 32px; }
+        .invoice-logo { font-size: 1.5rem; font-weight: 700; }
+        .invoice-title { font-size: 2rem; font-weight: 700; color: var(--text-primary); }
+        .invoice-section { margin-bottom: 24px; }
+        .invoice-section h4 { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-tertiary); margin-bottom: 8px; }
+        .invoice-section p { font-size: 0.875rem; line-height: 1.6; }
+        .invoice-table { width: 100%; border-collapse: collapse; margin: 24px 0; }
+        .invoice-table th { text-align: left; padding: 12px; border-bottom: 2px solid var(--border-color); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-tertiary); }
+        .invoice-table td { padding: 12px; border-bottom: 1px solid var(--border-light); font-size: 0.875rem; }
+        .invoice-totals { margin-left: auto; width: 300px; max-width: 100%; }
+        .invoice-total-row { display: flex; justify-content: space-between; padding: 8px 0; font-size: 0.875rem; }
+        .invoice-total-row.grand { font-weight: 700; font-size: 1.125rem; border-top: 2px solid var(--border-color); margin-top: 8px; padding-top: 12px; }
+    </style>
+</head>
+<body>
+    <div class="admin-layout">
+        <aside class="admin-sidebar" id="adminSidebar"></aside>
+        <div class="admin-main">
+            <header class="admin-topbar" id="adminTopbar"></header>
+            <div class="admin-content">
+                <div class="toolbar">
+                    <div class="toolbar-left">
+                        <div class="search-box">
+                            <i class="fas fa-search"></i>
+                            <input type="text" id="searchInput" placeholder="Search orders..." onkeyup="handleSearch()">
+                        </div>
+                        <select class="filter-select" id="statusFilter" onchange="loadOrders()">
+                            <option value="">All Status</option>
+                            <option value="pending">Pending</option>
+                            <option value="processing">Processing</option>
+                            <option value="shipped">Shipped</option>
+                            <option value="delivered">Delivered</option>
+                            <option value="cancelled">Cancelled</option>
+                        </select>
+                        <select class="filter-select" id="paymentFilter" onchange="loadOrders()">
+                            <option value="">All Payments</option>
+                            <option value="paid">Paid</option>
+                            <option value="unpaid">Unpaid</option>
+                            <option value="refunded">Refunded</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="admin-table-wrap">
+                    <table class="admin-table" id="ordersTable">
+                        <thead>
+                            <tr>
+                                <th>Order #</th>
+                                <th>Customer</th>
+                                <th>Date</th>
+                                <th>Items</th>
+                                <th>Total</th>
+                                <th>Payment</th>
+                                <th>Status</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="ordersBody">
+                            <tr><td colspan="8" class="table-loading"><div class="loading-spinner"></div><p>Loading orders...</p></td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="pagination-bar" id="paginationBar"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Order Detail Modal -->
+    <div class="admin-modal modal-lg" id="orderModal">
+        <div class="modal-content order-detail-modal">
+            <div class="modal-header">
+                <h3 id="orderModalTitle">Order Details</h3>
+                <button class="modal-close" onclick="closeOrderModal()"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="modal-body" id="orderDetailBody">
+                <div class="loading-state"><div class="loading-spinner"></div><p>Loading order...</p></div>
+            </div>
+            <div class="modal-footer" id="orderModalFooter" style="display: none;">
+                <button type="button" class="btn btn-secondary" onclick="closeOrderModal()">Close</button>
+                <button type="button" class="btn btn-primary" onclick="printInvoice()">
+                    <i class="fas fa-print"></i> Print Invoice
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script src="js/admin.js"></script>
+    <script>
+        (function() {
+            'use strict';
+
+            let currentPage = 1;
+            let currentOrder = null;
+
+            document.addEventListener('DOMContentLoaded', async () => {
+                await AdminAuth.init();
+                if (!AdminState.isAuthenticated) return;
+
+                const urlParams = new URLSearchParams(window.location.search);
+                const orderId = urlParams.get('id');
+                if (orderId) {
+                    viewOrder(orderId);
+                }
+
+                loadOrders();
+            });
+
+            window.loadOrders = async function() {
+                const tbody = document.getElementById('ordersBody');
+                try {
+                    const search = document.getElementById('searchInput').value;
+                    const status = document.getElementById('statusFilter').value;
+                    const paymentStatus = document.getElementById('paymentFilter').value;
+
+                    AdminUI.showTableLoading('ordersTable');
+
+                    const { data, count, error } = await AdminAPI.fetchOrders({
+                        page: currentPage,
+                        search,
+                        status,
+                        paymentStatus,
+                    });
+
+                    if (error) {
+                        console.error('loadOrders fetch error:', error);
+                        AdminUI.showToast('Failed to load orders', 'error');
+                        tbody.innerHTML = `<tr><td colspan="8"><div class="empty-state"><i class="fas fa-exclamation-circle"></i><p>Failed to load orders. Please try again.</p></div></td></tr>`;
+                        document.getElementById('paginationBar').innerHTML = '';
+                        return;
+                    }
+
+                    renderOrders(data);
+                    const totalPages = Math.ceil(count / AdminUtils.CONFIG.PER_PAGE);
+                    AdminUI.renderPagination('paginationBar', currentPage, totalPages, count, 'goToPage');
+                } catch (err) {
+                    console.error('loadOrders error:', err);
+                    AdminUI.showToast('An unexpected error occurred', 'error');
+                    tbody.innerHTML = `<tr><td colspan="8"><div class="empty-state"><i class="fas fa-exclamation-circle"></i><p>Failed to load orders. Please try again.</p></div></td></tr>`;
+                    document.getElementById('paginationBar').innerHTML = '';
+                }
+            };
+
+            function renderOrders(orders) {
+                const tbody = document.getElementById('ordersBody');
+                if (!orders || orders.length === 0) {
+                    tbody.innerHTML = `<tr><td colspan="8"><div class="empty-state"><i class="fas fa-shopping-bag"></i><p>No orders found</p></div></td></tr>`;
+                    return;
+                }
+
+                tbody.innerHTML = orders.map(order => `
+                    <tr>
+                        <td><a href="javascript:void(0)" onclick="viewOrder('${order.id}')" style="font-weight: 600; color: var(--accent-primary);">#${AdminUtils.escapeHtml(order.order_number || order.id?.slice(0, 8))}</a></td>
+                        <td>${AdminUtils.escapeHtml(order.profiles?.full_name || 'Guest')}</td>
+                        <td>${AdminUtils.formatDate(order.created_at)}</td>
+                        <td>${order.item_count || '-'}</td>
+                        <td style="font-weight: 600;">${AdminUtils.formatCurrency(order.total_amount)}</td>
+                        <td>${AdminUtils.getStatusBadge(order.payment_status || 'unpaid')}</td>
+                        <td>${AdminUtils.getStatusBadge(order.status || 'pending')}</td>
+                        <td>
+                            <div class="table-actions">
+                                <button class="action-btn view" onclick="viewOrder('${order.id}')" title="View"><i class="fas fa-eye"></i></button>
+                            </div>
+                        </td>
+                    </tr>
+                `).join('');
+            }
+
+            window.goToPage = function(page) {
+                currentPage = page;
+                loadOrders();
+            };
+
+            window.handleSearch = AdminUtils.debounce(() => {
+                currentPage = 1;
+                loadOrders();
+            }, 300);
+
+            window.viewOrder = async function(id) {
+                document.getElementById('orderModal').classList.add('show');
+                document.getElementById('orderDetailBody').innerHTML = `<div class="loading-state"><div class="loading-spinner"></div><p>Loading order...</p></div>`;
+                document.getElementById('orderModalFooter').style.display = 'none';
+
+                try {
+                    const { data, error } = await AdminAPI.fetchOrderById(id);
+
+                    if (error || !data) {
+                        console.error('viewOrder error:', error);
+                        document.getElementById('orderDetailBody').innerHTML = `<div class="empty-state"><i class="fas fa-exclamation-circle"></i><p>Failed to load order</p></div>`;
+                        return;
+                    }
+
+                    currentOrder = data;
+                    renderOrderDetail(data);
+                    document.getElementById('orderModalFooter').style.display = 'flex';
+                } catch (err) {
+                    console.error('viewOrder unexpected error:', err);
+                    document.getElementById('orderDetailBody').innerHTML = `<div class="empty-state"><i class="fas fa-exclamation-circle"></i><p>Failed to load order</p></div>`;
+                }
+            };
+
+            function renderOrderDetail(order) {
+                const customer = order.profiles || {};
+                const items = order.order_items || [];
+
+                const statusOptions = ['pending', 'processing', 'shipped', 'delivered', 'cancelled'];
+                const paymentOptions = ['paid', 'unpaid', 'refunded'];
+
+                document.getElementById('orderModalTitle').textContent = `Order #${AdminUtils.escapeHtml(order.order_number || order.id?.slice(0, 8))}`;
+
+                document.getElementById('orderDetailBody').innerHTML = `
+                    <div class="order-header">
+                        <div>
+                            <div style="font-size: 0.8125rem; color: var(--text-tertiary); margin-bottom: 4px;">Order Date</div>
+                            <div style="font-weight: 600;">${AdminUtils.formatDate(order.created_at)}</div>
+                        </div>
+                        <div style="display: flex; gap: 12px; align-items: center;">
+                            <select class="filter-select" onchange="updateOrderStatus('${order.id}', this.value)">
+                                ${statusOptions.map(s => `<option value="${s}" ${order.status === s ? 'selected' : ''}>${s.charAt(0).toUpperCase() + s.slice(1)}</option>`).join('')}
+                            </select>
+                            <select class="filter-select" onchange="updatePaymentStatus('${order.id}', this.value)">
+                                ${paymentOptions.map(s => `<option value="${s}" ${order.payment_status === s ? 'selected' : ''}>${s.charAt(0).toUpperCase() + s.slice(1)}</option>`).join('')}
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="order-meta">
+                        <div class="meta-item">
+                            <div class="meta-label">Customer</div>
+                            <div class="meta-value">${AdminUtils.escapeHtml(customer.full_name || 'Guest')}</div>
+                        </div>
+                        <div class="meta-item">
+                            <div class="meta-label">Email</div>
+                            <div class="meta-value">${AdminUtils.escapeHtml(customer.email || order.customer_email || '-')}</div>
+                        </div>
+                        <div class="meta-item">
+                            <div class="meta-label">Phone</div>
+                            <div class="meta-value">${AdminUtils.escapeHtml(customer.phone || order.customer_phone || '-')}</div>
+                        </div>
+                        <div class="meta-item">
+                            <div class="meta-label">Shipping Address</div>
+                            <div class="meta-value" style="font-size: 0.8125rem; font-weight: 400;">${AdminUtils.escapeHtml(order.shipping_address || 'N/A')}</div>
+                        </div>
+                    </div>
+
+                    <h4 style="font-size: 1rem; font-weight: 600; margin-bottom: 16px;">Order Items</h4>
+                    <div class="order-items-list" style="margin-bottom: 24px;">
+                        ${items.map(item => `
+                            <div class="order-item">
+                                <img src="${item.products?.images?.[0] || item.products?.image || ''}" alt="" onerror="this.style.display='none'">
+                                <div class="order-item-info">
+                                    <div class="order-item-name">${AdminUtils.escapeHtml(item.products?.name || 'Unknown Product')}</div>
+                                    <div class="order-item-meta">Qty: ${item.quantity} ${item.size ? `&middot; Size: ${item.size}` : ''} ${item.color ? `&middot; Color: ${item.color}` : ''}</div>
+                                </div>
+                                <div class="order-item-price">${AdminUtils.formatCurrency(item.price * item.quantity)}</div>
+                            </div>
+                        `).join('')}
+                    </div>
+
+                    <div class="order-summary-lines" style="max-width: 360px; margin-left: auto;">
+                        <div class="summary-line"><span>Subtotal</span><span>${AdminUtils.formatCurrency(order.subtotal)}</span></div>
+                        <div class="summary-line"><span>Shipping</span><span>${AdminUtils.formatCurrency(order.shipping_cost)}</span></div>
+                        <div class="summary-line"><span>Tax</span><span>${AdminUtils.formatCurrency(order.tax_amount)}</span></div>
+                        ${order.discount_amount ? `<div class="summary-line" style="color: var(--accent-green);"><span>Discount</span><span>-${AdminUtils.formatCurrency(order.discount_amount)}</span></div>` : ''}
+                        <div class="summary-line total"><span>Total</span><span>${AdminUtils.formatCurrency(order.total_amount)}</span></div>
+                    </div>
+
+                    ${order.notes ? `
+                        <div style="margin-top: 24px; padding: 16px; background: var(--bg-secondary); border-radius: var(--radius-md);">
+                            <div style="font-size: 0.75rem; color: var(--text-tertiary); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 8px;">Order Notes</div>
+                            <p style="font-size: 0.875rem;">${AdminUtils.escapeHtml(order.notes)}</p>
+                        </div>
+                    ` : ''}
+                `;
+            }
+
+            window.closeOrderModal = function() {
+                document.getElementById('orderModal').classList.remove('show');
+                currentOrder = null;
+            };
+
+            window.updateOrderStatus = async function(id, status) {
+                try {
+                    const { error } = await AdminAPI.updateOrderStatus(id, status);
+                    if (error) {
+                        AdminUI.showToast('Failed to update status', 'error');
+                    } else {
+                        AdminUI.showToast(`Order status updated to ${status}`, 'success');
+                        loadOrders();
+                    }
+                } catch (err) {
+                    console.error('updateOrderStatus error:', err);
+                    AdminUI.showToast('Failed to update status', 'error');
+                }
+            };
+
+            window.updatePaymentStatus = async function(id, status) {
+                try {
+                    const { error } = await AdminAPI.updatePaymentStatus(id, status);
+                    if (error) {
+                        AdminUI.showToast('Failed to update payment status', 'error');
+                    } else {
+                        AdminUI.showToast(`Payment status updated to ${status}`, 'success');
+                        loadOrders();
+                    }
+                } catch (err) {
+                    console.error('updatePaymentStatus error:', err);
+                    AdminUI.showToast('Failed to update payment status', 'error');
+                }
+            };
+
+            window.printInvoice = function() {
+                if (!currentOrder) return;
+
+                const customer = currentOrder.profiles || {};
+                const items = currentOrder.order_items || [];
+
+                const printWindow = window.open('', '_blank');
+                printWindow.document.write(`
+                    <!DOCTYPE html>
+                    <html>
+                    <head>
+                        <title>Invoice #${currentOrder.order_number || ''}</title>
+                        <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+                        <style>
+                            * { margin: 0; padding: 0; box-sizing: border-box; }
+                            body { font-family: 'Inter', sans-serif; font-size: 14px; line-height: 1.5; color: #1a1d1f; padding: 40px; max-width: 800px; margin: 0 auto; }
+                            .invoice-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 40px; }
+                            .logo { font-size: 28px; font-weight: 700; letter-spacing: -0.02em; }
+                            .logo span { color: #c9a227; }
+                            .invoice-title { font-size: 32px; font-weight: 700; }
+                            .invoice-meta { text-align: right; }
+                            .invoice-meta p { font-size: 13px; color: #5f6368; margin: 2px 0; }
+                            .section { margin-bottom: 24px; }
+                            .section h3 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: #80868b; margin-bottom: 8px; }
+                            .section p { font-size: 14px; line-height: 1.6; }
+                            table { width: 100%; border-collapse: collapse; margin: 24px 0; }
+                            th { text-align: left; padding: 12px; border-bottom: 2px solid #e1e3e6; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: #80868b; }
+                            td { padding: 12px; border-bottom: 1px solid #f1f3f4; font-size: 14px; }
+                            .totals { width: 300px; margin-left: auto; }
+                            .total-row { display: flex; justify-content: space-between; padding: 8px 0; font-size: 14px; }
+                            .total-row.grand { font-weight: 700; font-size: 18px; border-top: 2px solid #e1e3e6; margin-top: 8px; padding-top: 12px; }
+                            .footer { margin-top: 48px; text-align: center; font-size: 12px; color: #80868b; border-top: 1px solid #f1f3f4; padding-top: 24px; }
+                            @media print { body { padding: 0; } .no-print { display: none; } }
+                        </style>
+                    </head>
+                    <body>
+                        <div class="invoice-header">
+                            <div>
+                                <div class="logo">VIZION<span>.</span></div>
+                                <p style="color: #5f6368; margin-top: 4px;">vizionstore.com</p>
+                            </div>
+                            <div class="invoice-meta">
+                                <div class="invoice-title">INVOICE</div>
+                                <p style="margin-top: 8px;"><strong>#${currentOrder.order_number || ''}</strong></p>
+                                <p>Date: ${new Date(currentOrder.created_at).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })}</p>
+                            </div>
+                        </div>
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 40px; margin-bottom: 32px;">
+                            <div class="section">
+                                <h3>Bill To</h3>
+                                <p><strong>${customer.full_name || 'Guest'}</strong><br>
+                                ${customer.email || currentOrder.customer_email || ''}<br>
+                                ${customer.phone || currentOrder.customer_phone || ''}</p>
+                            </div>
+                            <div class="section">
+                                <h3>Ship To</h3>
+                                <p>${currentOrder.shipping_address?.replace(/\n/g, '<br>') || 'N/A'}</p>
+                            </div>
+                        </div>
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Product</th>
+                                    <th style="text-align: center;">Qty</th>
+                                    <th style="text-align: right;">Price</th>
+                                    <th style="text-align: right;">Total</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                ${items.map(item => `
+                                    <tr>
+                                        <td>${item.products?.name || 'Unknown'} ${item.size ? `(${item.size})` : ''} ${item.color ? `- ${item.color}` : ''}</td>
+                                        <td style="text-align: center;">${item.quantity}</td>
+                                        <td style="text-align: right;">$${(item.price || 0).toFixed(2)}</td>
+                                        <td style="text-align: right;">$${((item.price || 0) * item.quantity).toFixed(2)}</td>
+                                    </tr>
+                                `).join('')}
+                            </tbody>
+                        </table>
+                        <div class="totals">
+                            <div class="total-row"><span>Subtotal</span><span>$${(currentOrder.subtotal || 0).toFixed(2)}</span></div>
+                            <div class="total-row"><span>Shipping</span><span>$${(currentOrder.shipping_cost || 0).toFixed(2)}</span></div>
+                            <div class="total-row"><span>Tax</span><span>$${(currentOrder.tax_amount || 0).toFixed(2)}</span></div>
+                            ${currentOrder.discount_amount ? `<div class="total-row" style="color: #059669;"><span>Discount</span><span>-$${(currentOrder.discount_amount || 0).toFixed(2)}</span></div>` : ''}
+                            <div class="total-row grand"><span>Total</span><span>$${(currentOrder.total_amount || 0).toFixed(2)}</span></div>
+                        </div>
+                        <div class="footer">
+                            <p>Thank you for shopping with VIZON!</p>
+                            <p style="margin-top: 4px;">For questions, contact support@vizionstore.com</p>
+                        </div>
+                        <div class="no-print" style="text-align: center; margin-top: 32px;">
+                            <button onclick="window.print()" style="padding: 12px 32px; background: #1a1d1f; color: #fff; border: none; border-radius: 8px; font-size: 14px; cursor: pointer; font-weight: 600;">
+                                <i class="fas fa-print" style="margin-right: 8px;"></i>Print Invoice
+                            </button>
+                        </div>
+                    </body>
+                    </html>
+                `);
+                printWindow.document.close();
+            };
+        })();
+    </script>
+</body>
+</html>
